@@ -1,0 +1,18 @@
+[package]
+name = "moodle-mcp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "moodle-mcp"
+path = "src/main.rs"
+
+[dependencies]
+getrandom = { version = "0.4", features = ["sys_rng"] }
+moodle-core = { path = "../moodle-core" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json.workspace = true
+tiny_http = "0.12"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+url.workspace = true

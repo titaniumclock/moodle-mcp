@@ -1,0 +1,8 @@
+/target
+/crates/moodle-mcp-worker/build
+/crates/moodle-mcp-worker/worker
+/crates/moodle-mcp-worker/wrangler.toml
+.wrangler/
+.dev.vars
+*.token
+token

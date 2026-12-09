@@ -1,0 +1,25 @@
+name = "moodle-mcp"
+main = "build/worker/shim.mjs"
+compatibility_date = "2025-05-01"
+
+[build]
+command = "cargo install -q worker-build && worker-build --release"
+
+# Create the KV namespace once with:
+#   wrangler kv namespace create OAUTH_STORE
+# Then paste the returned id below.
+[[kv_namespaces]]
+binding = "OAUTH_STORE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Configure public non-secret vars:
+[vars]
+MOODLE_URL = "https://moodle.example.edu"
+MCP_PUBLIC_URL = "https://moodle-mcp.<your-subdomain>.workers.dev"
+
+# Configure secrets with `wrangler secret put`:
+#   wrangler secret put MOODLE_TOKEN
+#   wrangler secret put MCP_OAUTH_PASSWORD
+#   wrangler secret put MCP_OAUTH_SIGNING_KEY   # >= 32 random chars
+# Optional static bearer token (for agy / scripts):
+#   wrangler secret put MCP_AUTH_TOKEN
