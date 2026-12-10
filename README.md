@@ -65,7 +65,7 @@ From `crates/moodle-mcp-worker` (on a machine with `wrangler` or via GitHub Acti
    cp wrangler.toml.example wrangler.toml
    wrangler kv namespace create OAUTH_STORE
    ```
-2. Update `MOODLE_URL` and `MCP_PUBLIC_URL` in `wrangler.toml`.
+2. Set `MOODLE_URL` in `wrangler.toml` (`MCP_PUBLIC_URL` is optional and inferred from the incoming HTTPS Worker origin if omitted).
 3. Set secrets:
    ```bash
    wrangler secret put MOODLE_TOKEN

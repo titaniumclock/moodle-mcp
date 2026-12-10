@@ -193,7 +193,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: worker::Context) -> worker::Res
     }
 
     let static_bearer = read_optional_secret(&env, "MCP_AUTH_TOKEN")?;
-    let oauth = match build_oauth_service(&env) {
+    let oauth = match build_oauth_service(&env, &url) {
         Ok(svc) => svc,
         Err(msg) => return text_response(500, &msg),
     };
@@ -393,8 +393,11 @@ fn build_mcp_server(env: &Env) -> McpServer<WorkerMoodleBackend> {
     )
 }
 
-fn build_oauth_service(env: &Env) -> Result<Option<OAuthService<KvOAuthStore>>, String> {
-    let public_url = env
+fn build_oauth_service(
+    env: &Env,
+    request_url: &Url,
+) -> Result<Option<OAuthService<KvOAuthStore>>, String> {
+    let explicit_public_url = env
         .var("MCP_PUBLIC_URL")
         .or_else(|_| env.secret("MCP_PUBLIC_URL"))
         .ok()
@@ -405,17 +408,13 @@ fn build_oauth_service(env: &Env) -> Result<Option<OAuthService<KvOAuthStore>>, 
     let signing_key = read_optional_secret(env, "MCP_OAUTH_SIGNING_KEY")
         .map_err(|err| format!("failed to read MCP_OAUTH_SIGNING_KEY: {err}"))?;
 
-    match (public_url, password, signing_key) {
-        (None, None, None) => Ok(None),
-        (Some(url_str), Some(approval_password), Some(signing_key)) => {
+    match (password, signing_key) {
+        (None, None) => Ok(None),
+        (Some(approval_password), Some(signing_key)) => {
             if signing_key.expose_secret().len() < 32 {
                 return Err("MCP_OAUTH_SIGNING_KEY must be at least 32 characters long".to_string());
             }
-            let public_base_url = Url::parse(url_str.trim().trim_end_matches('/'))
-                .map_err(|err| format!("invalid MCP_PUBLIC_URL: {err}"))?;
-            if public_base_url.scheme() != "https" {
-                return Err("MCP_PUBLIC_URL must use https".to_string());
-            }
+            let public_base_url = resolve_public_base_url(explicit_public_url.as_deref(), request_url)?;
             let kv = env
                 .kv("OAUTH_STORE")
                 .map_err(|err| format!("missing OAUTH_STORE KV binding: {err}"))?;
@@ -429,10 +428,38 @@ fn build_oauth_service(env: &Env) -> Result<Option<OAuthService<KvOAuthStore>>, 
             )))
         }
         _ => Err(
-            "incomplete OAuth configuration: set MCP_PUBLIC_URL, MCP_OAUTH_PASSWORD, MCP_OAUTH_SIGNING_KEY, and OAUTH_STORE KV binding"
+            "incomplete OAuth configuration: set MCP_OAUTH_PASSWORD, MCP_OAUTH_SIGNING_KEY, and OAUTH_STORE KV binding"
                 .to_string(),
         ),
     }
+}
+
+fn resolve_public_base_url(explicit: Option<&str>, request_url: &Url) -> Result<Url, String> {
+    if let Some(raw) = explicit {
+        let parsed = Url::parse(raw.trim().trim_end_matches('/'))
+            .map_err(|err| format!("invalid MCP_PUBLIC_URL: {err}"))?;
+        if parsed.scheme() != "https" {
+            return Err("MCP_PUBLIC_URL must use https".to_string());
+        }
+        return Ok(parsed);
+    }
+
+    if request_url.scheme() != "https" {
+        return Err(
+            "cannot infer public HTTPS origin from non-https request; set MCP_PUBLIC_URL explicitly"
+                .to_string(),
+        );
+    }
+
+    let Some(host) = request_url.host_str() else {
+        return Err("incoming request URL is missing host".to_string());
+    };
+
+    let origin = match request_url.port() {
+        Some(port) => format!("https://{host}:{port}"),
+        None => format!("https://{host}"),
+    };
+    Url::parse(&origin).map_err(|err| format!("failed to derive public origin: {err}"))
 }
 
 fn read_optional_secret(env: &Env, name: &str) -> worker::Result<Option<SecretToken>> {
